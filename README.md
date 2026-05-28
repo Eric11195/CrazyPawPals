@@ -23,6 +23,7 @@
 A strange plague of creatures has invaded a cat café. As one of the café's guardian cats, the player defends against 10 escalating waves of enemies using a combination of a main weapon and a spell deck. The card deck is the heart of the system: spells must be cast from a single visible card drawn from a shuffled deck, spent cards go to a discard pile, and the player must manually (or automatically) reload before the deck runs out.
 
 The game was designed and built by a 9-person team. All underlying technology — ECS, physics, event system, rendering pipeline, and card engine — was written in C++ with SDL2. No game engine was used.
+For a more detailed explanation see [GameDesignDocument.md](GameDesignDocument.md)
 
 **Why it is technically interesting:**
 - Every system is from scratch: ECS, event bus, physics integration, 2D renderer, and card state machine
