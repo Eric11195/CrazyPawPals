@@ -5,7 +5,7 @@
 
 ![C++](https://img.shields.io/badge/Language-C%2B%2B17-blue?logo=cplusplus)
 ![SDL2](https://img.shields.io/badge/Framework-SDL2-red)
-![Engine](https://img.shields.io/badge/Engine-Custom_ECS-orange)
+<!--![Engine](https://img.shields.io/badge/Engine-Custom_ECS-orange)-->
 ![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey?logo=windows)
 
 ---
