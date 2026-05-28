@@ -8,6 +8,7 @@
 * -Speed (float)
 */
 #pragma once
+
 #include "../../../ecs/Component.h"
 #include <cassert>
 #include <iostream>
@@ -30,7 +31,7 @@ public:
 		setSpeed(s);
 	}
 
-	virtual ~Transform() {
+	virtual ~Transform() override {
 	}
 
 	Vector2D& getPos() {

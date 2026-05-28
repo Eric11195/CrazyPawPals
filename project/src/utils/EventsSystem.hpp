@@ -1,5 +1,6 @@
 #pragma once
 
+
 #include <unordered_map>
 #include <forward_list>
 
@@ -47,37 +48,39 @@ namespace event_system {
 		//add more in case its needed, 
 		virtual void event_callback0(const Msg& m) = 0;
 		//recommended to only declare the first abstract, in order for the rest of the program to not explode when adding new ones
-		virtual void event_callback1(const Msg& m) {};
+		virtual void event_callback1(const Msg& m) {
+			(void)m;
+		}
 	protected:
-		~event_receiver() {};
+		~event_receiver() {}
 	};
 
 	typedef void(event_receiver::* ev_rec_func)(const event_receiver::Msg&);
 
 	class event_triggerer {
 	private:
-		std::forward_list<std::pair<event_receiver*, ev_rec_func>>* suscribers_vec;
+		std::forward_list<std::pair<event_receiver*, ev_rec_func>> suscribers_vec;
 	public:
 		event_triggerer() 
-			: suscribers_vec(new std::forward_list<std::pair<event_receiver*,ev_rec_func>>) {}
+			: suscribers_vec() {}
 		//not tested
 		~event_triggerer() {
-			suscribers_vec->clear();
-			delete suscribers_vec;
+			//suscribers_vec->clear();
+			//delete suscribers_vec;
 		}
 		inline void suscribe(event_receiver* e, ev_rec_func event_receiver_function) {
-			suscribers_vec->push_front(std::make_pair(e,event_receiver_function));
+			suscribers_vec.push_front(std::make_pair(e,event_receiver_function));
 		}
 		//not tested
 		inline void unsuscribe(event_receiver* e, ev_rec_func event_receiver_function) {
 			//std::find(suscribers_vec->begin(), suscribers_vec->end(), std::make_pair(e, event_receiver_function));
-			suscribers_vec->remove(std::make_pair(e, event_receiver_function));
+			suscribers_vec.remove(std::make_pair(e, event_receiver_function));
 		}
 		inline void unsuscribe_all() {
-			suscribers_vec->clear();
+			suscribers_vec.clear();
 		}
 		inline void trigger_event(const event_receiver::Msg& m) {
-			for (std::pair<event_receiver*, ev_rec_func>& e : *suscribers_vec) {
+			for (std::pair<event_receiver*, ev_rec_func>& e : suscribers_vec) {
 				(e.first->*(e.second))(m);
 			}
 		}
@@ -90,10 +93,13 @@ namespace event_system {
 		event_manager()
 			:event_calling_map(nullptr){}
 		bool init() {
-			event_calling_map = new std::unordered_map<event_name, event_triggerer>;
+			event_calling_map = new std::unordered_map<event_name, event_triggerer>();
 			return true;
 		}
 		~event_manager(){
+			for (auto ecm : *event_calling_map) {
+				ecm.second.unsuscribe_all();
+			}
 			event_calling_map->clear();
 			delete event_calling_map;
 		}

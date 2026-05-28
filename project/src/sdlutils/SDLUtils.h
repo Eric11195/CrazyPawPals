@@ -2,6 +2,7 @@
 
 #pragma once
 
+
 #include <SDL.h>
 #include <string>
 #include <unordered_map>
@@ -65,7 +66,7 @@ public:
 		}
 	};
 
-	virtual ~SDLUtils();
+	virtual ~SDLUtils() override;
 
 	// cannot copy/move
 	SDLUtils(SDLUtils&) = delete;

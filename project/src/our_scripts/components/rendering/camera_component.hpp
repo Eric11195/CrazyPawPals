@@ -1,6 +1,7 @@
 #ifndef CAMERA_COMPONENT_HPP
 #define CAMERA_COMPONENT_HPP
 
+
 #include "../../../ecs/Component.h"
 #include "../../../utils/Vector2D.h"
 #include "../../../rendering/camera.hpp"
@@ -8,7 +9,7 @@
 #include "../movement/Transform.h"
 
 struct camera_component : public ecs::Component {
-	__CMPID_DECL__(ecs::cmp::CAMERA);
+	__CMPID_DECL__(ecs::cmp::CAMERA)
 	camera_screen cam;
 
 	inline camera_component(const camera_screen cam) : cam(cam) {}
@@ -16,7 +17,7 @@ struct camera_component : public ecs::Component {
 };
 
 struct camera_follow : public ecs::Component {
-	__CMPID_DECL__(ecs::cmp::CAMERA_FOLLOW);
+	__CMPID_DECL__(ecs::cmp::CAMERA_FOLLOW)
 	camera_follow_descriptor descriptor;
 	camera_component &cam;
 	const Transform &target;
@@ -27,7 +28,7 @@ struct camera_follow : public ecs::Component {
 };
 
 struct camera_clamp : public ecs::Component {
-	__CMPID_DECL__(ecs::cmp::CAMERA_CLAMP);
+	__CMPID_DECL__(ecs::cmp::CAMERA_CLAMP)
 	camera_clamp_descriptor clamp;
 	camera_component &cam;
 

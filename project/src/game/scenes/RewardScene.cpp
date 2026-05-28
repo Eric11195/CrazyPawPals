@@ -1,4 +1,6 @@
+
 #include "RewardScene.h"
+
 #include "../../our_scripts/components/ui/Button.h"
 #include "../GameStructs.h"
 #include "../../utils/Vector2D.h"
@@ -10,15 +12,21 @@
 #include "../../our_scripts/card_system/CardList.h" 
 #include "../../our_scripts/card_system/PlayableCards.hpp"
 #include "../../our_scripts/components/cards/Deck.hpp"
+#include "../../our_scripts/components/rendering/transformless_dyn_image.h" 
 #include "../../our_scripts/components/rendering/ImageForButton.h"
 #include "../../our_scripts/components/cards/RewardDataComponent.h"
 #include "../../our_scripts/components/Health.h" 
 
-#include <iostream>
+#ifdef GENERATE_LOG
+#include "../../our_scripts/log_writer_to_csv.hpp"
+#endif
 
+#include <iostream>
+bool RewardScene::_mythic = false;
+float buttonX = 0.38f; 
 RewardScene::RewardScene() : Scene(ecs::scene::REWARDSCENE),_selected_card(nullptr),
 _heal(false), _lr(nullptr),
-_selected(false), _activate_confirm_button(false), _chosen_card(nullptr), _activate_exchange_button(false), _last_deck_card_img(nullptr), _activate_heal(false), _exchange(false)
+_selected(false), _activate_confirm_button(false), _special_case(false),_chosen_card(nullptr), _activate_exchange_button(false), _last_deck_card_img(nullptr), _activate_heal(false), _exchange(false)
 {
 }
 RewardScene::~RewardScene()
@@ -27,6 +35,7 @@ RewardScene::~RewardScene()
 
 void RewardScene::initScene() {
     create_static_background(&sdlutils().images().at("reward"));
+    create_reward_info();
     create_reward_buttons();
     create_my_deck_cards();
 }
@@ -40,22 +49,31 @@ void RewardScene::enterScene()
     refresh_my_deck_cards(draw);
     refresh_rewards();
     check_number();
+    sdlutils().soundEffects().at("reward").play();
+    
     Game::Instance()->get_mngr()->change_ent_scene(Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA), ecs::scene::REWARDSCENE);
+
+    if (!Game::Instance()->is_network_none()) {
+        Game::network_users_state& state = Game::Instance()->get_network_state();
+        state.game_state.ready_users.reset();
+        state.game_state.ready_user_count = 0;
+    }
+#ifdef GENERATE_LOG
+    log_writer_to_csv::Instance()->add_new_log();
+    log_writer_to_csv::Instance()->add_new_log("ENTERED REWARDS SCENE");
+#endif
 }
 
 void RewardScene::exitScene()
 {
+    showing_message = false;
+
     change_pos(false);
     auto* mngr = Game::Instance()->get_mngr();
     auto cb = mngr->getHandler(ecs::hdlr::CONFIRMREWARD);
     auto eb = mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON);
 
     auto cImg = mngr->getComponent<ImageForButton>(cb);
-
-    cImg->destination_rect.position = { 0.35f, 0.35f };
-    cImg->_filter = false;
-    cImg->swap_textures();
-    cImg->_filter = false;
 
     if (!_exchange && _last_deck_card_img != nullptr) {
         auto eImg = mngr->getComponent<ImageForButton>(eb);
@@ -64,9 +82,9 @@ void RewardScene::exitScene()
         eImg->swap_textures();
         eImg->_filter = false;
     }
-    else if (_exchange) {
+    else if (_exchange || (!_exchange && _heal)) {
         auto eImg = mngr->getComponent<ImageForButton>(eb);
-        eImg->destination_rect.position = { 1.1f, 0.35f };
+        eImg->destination_rect.position.x = 10.0f;
         eImg->_filter = false;
         eImg->swap_textures();
         eImg->_filter = false;
@@ -87,6 +105,31 @@ void RewardScene::exitScene()
     _activate_confirm_button = false;
     _activate_exchange_button = false;
     _activate_heal = false;
+#ifdef GENERATE_LOG
+    log_writer_to_csv::Instance()->add_new_log("EXIT REWARDS SCENE");
+    log_writer_to_csv::Instance()->add_new_log();
+#endif
+}
+
+void RewardScene::render()
+{
+    Scene::render();
+    if (showing_message) {
+        auto camera = Game::Instance()->get_mngr()->getComponent<camera_component>(Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA));
+        rect_f32 message_rect = rect_f32_screen_rect_from_viewport(rect_f32({ { 0.4,0.7 }, { 0.2,0.05 } }), camera->cam.screen);
+        SDL_Rect message_true{
+            int(message_rect.position.x),
+            int(message_rect.position.y),
+            int(message_rect.size.x),
+            int(message_rect.size.y)
+        };
+        Texture message_tex{
+        sdlutils().renderer(),
+        message,
+        sdlutils().fonts().at("RUBIK_MONO"),
+        SDL_Color({128, 0, 32, 255}) };
+        message_tex.render(message_true);
+    }
 }
 
 //method to get a unique card (used to prevent repeated rewards)
@@ -126,6 +169,8 @@ std::string RewardScene::select_card(GameStructs::CardType ct) {
     case GameStructs::EVOKE: s = "card_evoke";
         break;
     case GameStructs::QUICK_FEET: s = "card_quickFeet";
+        break;
+    case GameStructs::FULGUR: s = "card_fulgur";
         break;
     default:
         break;
@@ -195,7 +240,7 @@ void RewardScene::change_pos(bool enter) {
 void RewardScene::create_reward_buttons() {
     float umbral = 0.2f;
     GameStructs::ButtonProperties buttonPropTemplate = {
-        { {0.45f, 0.1f}, {0.125f, 0.2f} },
+        { {0.45f, 0.18f}, {0.125f, 0.2f} },
         0.0f, "", ecs::grp::REWARDCARDS
     };
 
@@ -223,21 +268,22 @@ void RewardScene::create_reward_buttons() {
     //selected button
     buttonPropTemplate.ID = ecs::grp::UI;
     buttonPropTemplate.sprite_key = "confirm_reward";
-    buttonPropTemplate.rect.position = { 0.35f, 0.35f };
-    buttonPropTemplate.rect.size = { 0.3f, 0.15f };
+    buttonPropTemplate.rect.position = { buttonX, 0.57f };
+    buttonPropTemplate.rect.position.x += 10.0f;
+    buttonPropTemplate.rect.size = { 0.3f, 0.2f };
     create_reward_selected_button(buttonPropTemplate);
 
     //exchange button
     buttonPropTemplate.ID = ecs::grp::UI;
     buttonPropTemplate.sprite_key = "exchange_reward";
-    buttonPropTemplate.rect.position = { 1.1f, 0.35f };
+    buttonPropTemplate.rect.position.x = 10.0f;
     create_reward_exchange_button(buttonPropTemplate);
 
-    ////next round button
-    //buttonPropTemplate.ID = ecs::grp::UI;
-    //buttonPropTemplate.sprite_key = "enter_game";
-    //buttonPropTemplate.rect.position = { 2.0f, 0.35f };
-    //create_next_round_button(buttonPropTemplate);
+    //next round button
+    buttonPropTemplate.ID = ecs::grp::UI;
+    buttonPropTemplate.sprite_key = "next";
+    buttonPropTemplate.rect.position = { 2.0f, 0.57f };
+    create_next_round_button(buttonPropTemplate);
 }
 
 void RewardScene::create_reward_health_button(const GameStructs::ButtonProperties& bp) {
@@ -255,7 +301,8 @@ void RewardScene::create_reward_health_button(const GameStructs::ButtonPropertie
         Game::Instance()->get_mngr()->getComponent<camera_component>(
             Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam
     );
-    auto data = mngr->addComponent<RewardDataComponent>(e, bp.sprite_key);
+    mngr->addComponent<RewardDataComponent>(e, bp.sprite_key);
+    auto ri = mngr->getComponent<transformless_dyn_image>(mngr->getHandler(ecs::hdlr::REWARDINFO));
 
     buttonComp->connectClick([buttonComp, imgComp, this]() {
         if (_selected) {
@@ -264,31 +311,36 @@ void RewardScene::create_reward_health_button(const GameStructs::ButtonPropertie
         else {
             std::cout << "left click -> health button" << std::endl;
             if (_lr == nullptr) {
-                resize(imgComp, 1.1f);
+                imgComp->resize(1.1f);
             }
             else if (_lr != nullptr && _lr != imgComp) {
-                resize(imgComp, 1.1f);
-                resize(_lr, 1.0f / 1.1f);
+                imgComp->resize(1.1f);
+                _lr->resize(1.0f / 1.1f);
             }
             _lr = imgComp;
             _heal = true;
+            _activate_confirm_button = true;
+            _activate_exchange_button = false;
+            _special_case = false;
+            _chosen_card = nullptr;
         }
     });
-    buttonComp->connectHover([buttonComp, imgComp, this]() {
+    buttonComp->connectHover([mngr, buttonComp, imgComp, ri, e,this]() {
         if (_selected) return;
         //std::cout << "hover -> Reward button: " << std::endl;
         //filter
         imgComp->_filter = true;
+        auto& sp = mngr->getComponent<RewardDataComponent>(e)->sprite();
+        ri->set_texture(&sdlutils().images().at(sp + "_info"));
+        sdlutils().soundEffects().at("button_hover").play();
     });
-    buttonComp->connectExit([buttonComp, imgComp]() {
+    buttonComp->connectExit([buttonComp, imgComp, ri]() {
         //std::cout << "exit -> Reward button: " << std::endl;
         //filter
         imgComp->_filter = false;
+        ri->set_texture(&sdlutils().images().at("initial_info"));
+        
     });
-}
-
-void RewardScene::resize(ImageForButton* im, float factor) { im->destination_rect.size = { 
-    im->destination_rect.size.x * factor, im->destination_rect.size.y * factor };
 }
 
 void RewardScene::create_reward_card_button(const GameStructs::ButtonProperties& bp)
@@ -306,8 +358,9 @@ void RewardScene::create_reward_card_button(const GameStructs::ButtonProperties&
         Game::Instance()->get_mngr()->getComponent<camera_component>( 
             Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam 
     );  
-    //used for change the sprite once a button is clicked
-    auto data = mngr->addComponent<RewardDataComponent>(e, bp.sprite_key);
+    //used to get the sprite key for show a specific info
+    mngr->addComponent<RewardDataComponent>(e, bp.sprite_key);
+    auto ri = mngr->getComponent<transformless_dyn_image>(mngr->getHandler(ecs::hdlr::REWARDINFO));
 
     buttonComp->connectClick([buttonComp, imgComp, this, e]() {
         if (_selected) {
@@ -316,27 +369,33 @@ void RewardScene::create_reward_card_button(const GameStructs::ButtonProperties&
         else {
             //std::cout << "left click -> reward card button" << std::endl;
             if (_lr == nullptr) {
-                resize(imgComp, 1.1f);
+                imgComp->resize(1.1f);
             }
             else if (_lr != nullptr && _lr != imgComp) {
-                resize(imgComp, 1.1f);
-                resize(_lr, 1.0f / 1.1f);
+                imgComp->resize(1.1f);
+                _lr->resize(1.0f/1.1f);
             }
             _lr = imgComp;
             _chosen_card = e;
             _heal = false;
+            check_number();
         }
     });
-    buttonComp->connectHover([buttonComp, imgComp, this]() {
+    buttonComp->connectHover([mngr,buttonComp, imgComp, ri, e,this]() {
         if (_selected) return;
         //std::cout << "hover -> Reward button: " << std::endl;
         //filter
         imgComp->_filter = true;
+        auto& sp = mngr->getComponent<RewardDataComponent>(e)->sprite();
+        ri->set_texture(&sdlutils().images().at(sp + "_info"));
+        sdlutils().soundEffects().at("button_hover").play();
+
         });
-    buttonComp->connectExit([buttonComp, imgComp]() {
+    buttonComp->connectExit([buttonComp, imgComp, ri]() {
         //std::cout << "exit -> Reward button: " << std::endl;
         //filter
         imgComp->_filter = false;
+        ri->set_texture(&sdlutils().images().at("initial_info"));
         });
 
 }
@@ -356,10 +415,14 @@ void RewardScene::create_a_deck_card(const GameStructs::CardButtonProperties& bp
     auto e = create_card_button(bp);
     auto buttonComp = mngr->getComponent<CardButton>(e);
     auto imgComp = mngr->getComponent<transformless_dyn_image>(e);
+    auto ri = mngr->getComponent<transformless_dyn_image>(mngr->getHandler(ecs::hdlr::REWARDINFO));
+    mngr->addComponent<RewardDataComponent>(e, bp.sprite_key);
+
     buttonComp->connectClick([buttonComp, imgComp, this, bp] {
         if (_selected || _heal) return;
-        imgComp->destination_rect.size = { imgComp->_original_w,  imgComp->_original_h };
         auto it = buttonComp->It();
+        if (it == nullptr || !it->can_be_replaced()) return;
+        imgComp->destination_rect.size = { imgComp->_original_w,  imgComp->_original_h };
         //only assign a valid iterator
         if (it != _selected_card) {
 
@@ -371,19 +434,23 @@ void RewardScene::create_a_deck_card(const GameStructs::CardButtonProperties& bp
         }
         });
 
-    buttonComp->connectHover([buttonComp, imgComp, this]() {
+    buttonComp->connectHover([buttonComp, imgComp, mngr, ri, e, this]() {
         //std::cout << "hover -> Reward button: " << std::endl;
         //filter
         if (_selected) return;
         imgComp->_filter = true;
+        auto& sp = buttonComp->Name();
+        if (sp != "") ri->set_texture(&sdlutils().images().at(sp + "_info"));
+        sdlutils().soundEffects().at("button_hover").play();
         /*imgComp->destination_rect.position.y -= 0.125f;*/
        /* imgComp->destination_rect.size = { imgComp->destination_rect.size.x * 1.25f,  imgComp->destination_rect.size.y * 1.25f };*/
         });
-    buttonComp->connectExit([buttonComp, imgComp]() {
+    buttonComp->connectExit([buttonComp, imgComp, mngr, ri]() {
         //std::cout << "exit -> Reward button: " << std::endl;
         /*imgComp->destination_rect.position.y += 0.125f;*/
         //filter
         imgComp->_filter = false;
+        ri->set_texture(&sdlutils().images().at("initial_info"));
         //imgComp->destination_rect.size = { imgComp->destination_rect.size.x / 1.25f,  imgComp->destination_rect.size.y / 1.25f };
         });
 }
@@ -400,31 +467,24 @@ void RewardScene::create_my_deck_cards() {
     auto _m_deck = mngr->getComponent<Deck>(player);
     auto& pDeck = _m_deck->move_discard_to_draw(true).card_list();
 
-    float umbral = 0.095f;
+    float umbral = 0.09f;
     auto iterator = pDeck.begin();
     GameStructs::CardButtonProperties propTemplate = {
-        { {0.01f, 0.65f}, {0.1f, 0.175f} },
+        { {0.01f, 0.8f}, {0.075f, 0.135f} },
         0.0f, "", ecs::grp::REWARDDECK, *iterator
     };
 
     for (const auto& it : pDeck) {
 #pragma region convert a class name to a string
         std::string typeName = it->get_name();
-        /* Unnecessary
-        std::string prefix = "class ";
-        if (typeName.find(prefix) == 0) {  // Si empieza con "class "
-            typeName = typeName.substr(prefix.size());  // Elimina "class "
-            typeName[0] = tolower(typeName[0]);
-        }
-        */
 #pragma endregion
-        propTemplate.sprite_key = /*"card_"+*/typeName;
+        propTemplate.sprite_key = typeName;
         create_a_deck_card(propTemplate);
         propTemplate.rect.position.x += umbral;
         iterator++;
     }
     propTemplate.iterator = nullptr;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 6; ++i) {
         propTemplate.sprite_key = "initial_info";
         create_a_deck_card(propTemplate);
         propTemplate.rect.position.x += umbral;
@@ -433,10 +493,11 @@ void RewardScene::create_my_deck_cards() {
 
 void RewardScene::refresh_my_deck_cards(const std::list<Card*>& cl) {
     auto* mngr = Game::Instance()->get_mngr();
-    auto infos = mngr->getEntities(ecs::grp::REWARDDECK);
+    auto& infos = mngr->getEntities(ecs::grp::REWARDDECK);
+
+    if (infos.empty()) return;
 
     auto itRewardInfo = infos.begin();
-
     //refresh my deck info and represent it
     for (auto& c : cl) {
         //obtain each ones component
@@ -450,6 +511,7 @@ void RewardScene::refresh_my_deck_cards(const std::list<Card*>& cl) {
         auto buttonComp = mngr->getComponent<Button>(*itRewardInfo);
         if (buttonComp) {
             static_cast<CardButton*>(buttonComp)->set_it(c);
+            static_cast<CardButton*>(buttonComp)->set_name(typeName);
         }
         ++itRewardInfo;
     }
@@ -473,15 +535,15 @@ void RewardScene::create_reward_selected_button(const GameStructs::ButtonPropert
     auto buttonComp = mngr->getComponent<Button>(e);
     auto imgComp = mngr->addComponent<ImageForButton>(e,
         &sdlutils().images().at(bp.sprite_key),
-        &sdlutils().images().at("initial_info"),
+        &sdlutils().images().at(bp.sprite_key+"_selected"),
         bp.rect,
         0,
         Game::Instance()->get_mngr()->getComponent<camera_component>(
             Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam
     );
-    imgComp->swap_textures();
+
     mngr->setHandler(ecs::hdlr::CONFIRMREWARD,e);
-    buttonComp->connectClick([buttonComp, this, imgComp] {
+    buttonComp->connectClick([buttonComp, this, mngr,imgComp] {
         if (_heal) {
             auto* mngr = Game::Instance()->get_mngr();
             auto player = mngr->getHandler(ecs::hdlr::PLAYER);
@@ -489,27 +551,34 @@ void RewardScene::create_reward_selected_button(const GameStructs::ButtonPropert
             //heal a 50%
             int hn = phealth->getMaxHealth() * 5 / 10;
             phealth->heal(hn);
-            _selected = true;
+            _lr->swap_textures();
         }
         //we only select a reward if previously we have chosen something
         else if (_lr != nullptr && !_selected) {
-            imgComp->_filter = false;
             _lr->swap_textures();
-            _selected = true;
             add_new_reward_card();
         }
-        Game::Instance()->change_Scene(Game::GAMESCENE);
+        _selected = true;
+        auto imgNext = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::NEXTROUNDREWARD));
+        imgComp->_filter = false;
+        imgComp->swap_textures();
+        imgNext->destination_rect.position = { buttonX, 0.4f };
+        imgComp->destination_rect.position.x += 100.0f;
     });
     buttonComp->connectHover([buttonComp, imgComp, this]() {
         if (_selected) return;
         //std::cout << "hover -> Reward selected button: " << std::endl;
         //filter
+        sdlutils().soundEffects().at("button_hover").play();
+        imgComp->swap_textures();
         imgComp->_filter = true;
     });
     buttonComp->connectExit([buttonComp, imgComp, this]() {
         //std::cout << "exit -> Reward selected button: " << std::endl;
         //filter
+        if (_selected) return;
         imgComp->_filter = false;
+        imgComp->swap_textures();
     });
 }
 
@@ -523,8 +592,8 @@ void RewardScene::remove_deck_card()
 
 void RewardScene::add_new_reward_card() {
     assert(_chosen_card != nullptr);
-    
-    //We get the reference to the deck
+
+    //Once reward is picked, checks number of cards in deck
     auto* mngr = Game::Instance()->get_mngr();
     auto* player = mngr->getHandler(ecs::hdlr::PLAYER);
     auto _m_deck = mngr->getComponent<Deck>(player);
@@ -560,9 +629,9 @@ void RewardScene::add_new_reward_card() {
     case GameStructs::EVOKE:
         c = new Evoke();
         break;
-    /*case GameStructs::FULGUR:
+    case GameStructs::FULGUR:
         c = new Fulgur();
-        break;*/
+        break;
     case GameStructs::QUICK_FEET:
         c = new QuickFeet();
         break;
@@ -590,15 +659,17 @@ void RewardScene::check_number()
         _activate_exchange_button = false;
         _activate_confirm_button = true;
     }
-    else if (pDeck.size() >= 6 && pDeck.size() < 8)
+    else if (pDeck.size() >= 6 && pDeck.size() < 10)
     {
         _activate_exchange_button = true;
         _activate_confirm_button = true;
     }
-    else if (pDeck.size() == 8)
+    else if (pDeck.size() == 10)
     {
         _activate_confirm_button = false;
-        _activate_exchange_button = true;
+        _activate_exchange_button = false;
+        _special_case = true;
+
     }
 }
 
@@ -610,15 +681,14 @@ void RewardScene::create_reward_exchange_button(const GameStructs::ButtonPropert
     auto buttonComp = mngr->getComponent<Button>(e);
     auto imgComp = mngr->addComponent<ImageForButton>(e,
         &sdlutils().images().at(bp.sprite_key),
-        &sdlutils().images().at("initial_info"),
+        &sdlutils().images().at(bp.sprite_key+"_selected"),
         bp.rect,
         0,
         Game::Instance()->get_mngr()->getComponent<camera_component>(
             Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam
     );
-    imgComp->swap_textures();
     mngr->setHandler(ecs::hdlr::EXCHANGEBUTTON, e);
-    buttonComp->connectClick([buttonComp, this] 
+    buttonComp->connectClick([buttonComp, mngr, imgComp,this] 
         {
             //if we dont have enough card to exchange, ignore this callback
             if (_selected || _activate_exchange_button || _selected_card == nullptr) return;
@@ -629,15 +699,24 @@ void RewardScene::create_reward_exchange_button(const GameStructs::ButtonPropert
             remove_deck_card();
             add_new_reward_card();
             _last_deck_card_img->destination_rect.position.y += 0.05f;
-            Game::Instance()->change_Scene(Game::GAMESCENE);
 
+            auto imgNext = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::NEXTROUNDREWARD));
+            imgNext->destination_rect.position = { buttonX, 0.4f };
+
+            auto imgConfirm = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::CONFIRMREWARD));
+
+            imgConfirm->destination_rect.position.x += 100.0f;
+            imgComp->destination_rect.position.x += 100.0f;
         });
     buttonComp->connectHover([buttonComp, imgComp, this]() {
         if (_selected) return;
+        sdlutils().soundEffects().at("button_hover").play();
+        imgComp->swap_textures();
         imgComp->_filter = true;
         });
     buttonComp->connectExit([buttonComp, imgComp, this]() {
         imgComp->_filter = false;
+        imgComp->swap_textures();
         });
 }
 
@@ -647,39 +726,152 @@ void RewardScene::update(uint32_t delta_time) {
    if (_activate_confirm_button && _lr != nullptr) {
        auto mngr = Game::Instance()->get_mngr();
        auto imgCompConfirm = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::CONFIRMREWARD));
-       imgCompConfirm->swap_textures();
+       auto imgCompExchange = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON));
+       imgCompConfirm->destination_rect.position.x = buttonX; 
+       imgCompExchange->destination_rect.position.x = buttonX + 10.0f;
        _activate_confirm_button = false;
    }
-
-   if (_activate_exchange_button && _lr != nullptr && _selected_card != nullptr) {
+   else if (_activate_exchange_button && _lr != nullptr && _selected_card != nullptr) {
        auto mngr = Game::Instance()->get_mngr();
-       auto imgCompExchange = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON));
-       imgCompExchange->swap_textures();
-       imgCompExchange->destination_rect.position = {0.1f, imgCompExchange->destination_rect.position.y};
-
        auto imgCompConfirm = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::CONFIRMREWARD));
-       imgCompConfirm->destination_rect.position = { 0.5f, imgCompConfirm->destination_rect.position.y };
-
-       auto buttonC = mngr->getComponent<Button>(mngr->getHandler(ecs::hdlr::CONFIRMREWARD));
-       auto buttonE = mngr->getComponent<Button>(mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON));
+       auto imgCompExchange = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON));
+       imgCompExchange->destination_rect.position.x = buttonX - 0.185f;
+       imgCompConfirm->destination_rect.position.x = buttonX + 0.185f;
        _activate_exchange_button = false;
    }
-
-  /* if (_selected) {
+   else if (_special_case && _lr != nullptr) {
        auto mngr = Game::Instance()->get_mngr();
-       auto imgCompNext = mngr->getComponent<transformless_dyn_image>(mngr->getHandler(ecs::hdlr::NEXTROUNDBUTTON));
-       imgCompNext->destination_rect.position = {0.4f,0.5f};
+       auto imgCompConfirm = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::CONFIRMREWARD));
+       imgCompConfirm->destination_rect.position.x = buttonX + 10.0f;
 
-   }*/
+       if (_selected_card != nullptr) {
+           auto imgCompExchange = mngr->getComponent<ImageForButton>(mngr->getHandler(ecs::hdlr::EXCHANGEBUTTON));
+           imgCompExchange->destination_rect.position.x = buttonX;
+           _special_case = false;
+       }
+   }
+
+
+   if (!Game::Instance()->is_network_none()) {
+       network_context& network = Game::Instance()->get_network();
+
+       if (Game::Instance()->is_host()) {
+           if (SDLNet_CheckSockets(network.profile.host.clients_host_set, 0) > 0) {
+               for (network_connection_size i = 0; i < network.profile.host.sockets_to_clients.connection_count; ++i) {
+                   TCPsocket& connection = network.profile.host.sockets_to_clients.connections[i];
+                   if (SDLNet_SocketReady(connection)) {
+                       network_message_dynamic_pack dyn_message = network_message_dynamic_pack_receive(connection);
+                       const uint16_t type_n{ dyn_message->header.type_n };
+                       const uint16_t type_h{ SDLNet_Read16(&type_n) };
+                       switch (type_h) {
+                       case network_message_type_player_ready: {
+                           auto message = network_message_dynamic_pack_into<network_message_player_id>(std::move(dyn_message));
+                           auto&& payload = message->payload.content;
+                           uint32_t id = SDLNet_Read32(&payload.id_n);
+
+                           Game::network_users_state& state = Game::Instance()->get_network_state();
+                           state.game_state.ready_users.set(id, true);
+                           state.game_state.ready_user_count++;
+
+                           if (checkAllPlayersReady()) {
+                               if (_mythic) Game::Instance()->queue_scene(Game::MYTHICSCENE);
+                               else Game::Instance()->queue_scene(Game::GAMESCENE);
+                           }
+                           break;
+                       }
+                       default: {
+                           break;
+                       }
+                       }
+                   }
+               }
+           }
+       }
+       else {
+           int active_sockets = SDLNet_CheckSockets(network.profile.client.client_set, 0);
+           if (active_sockets > 0 && SDLNet_SocketReady(network.profile.client.socket_to_host)) {
+               auto msg = network_message_dynamic_pack_receive(network.profile.client.socket_to_host);
+               const uint16_t type_n{ msg->header.type_n };
+               const uint16_t type_h{ SDLNet_Read16(&type_n) };
+               switch (type_h) {
+               case network_message_type_start_game: {
+
+                   if (_mythic) Game::Instance()->queue_scene(Game::MYTHICSCENE);
+                   else Game::Instance()->queue_scene(Game::GAMESCENE);
+                   break;
+               }
+               default: break;
+               }
+           }
+
+       }
+
+   }
 }
 void RewardScene::create_next_round_button(const GameStructs::ButtonProperties& bp) {
     auto* mngr = Game::Instance()->get_mngr();
     auto e = create_button(bp);
-    mngr->setHandler(ecs::hdlr::NEXTROUNDBUTTON, e);
-    auto imgComp = mngr->getComponent<transformless_dyn_image>(e);
+    mngr->setHandler(ecs::hdlr::NEXTROUNDREWARD, e);
+    auto imgComp = mngr->addComponent<ImageForButton>(e,
+        &sdlutils().images().at(bp.sprite_key),
+        &sdlutils().images().at(bp.sprite_key + "_selected"),
+        bp.rect,
+        0,
+        Game::Instance()->get_mngr()->getComponent<camera_component>(
+            Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam
+    );
     auto buttonComp = mngr->getComponent<Button>(e);
 
-    buttonComp->connectClick([buttonComp, mngr, this]() { if (_selected) Game::Instance()->change_Scene(Game::GAMESCENE); });
-    buttonComp->connectHover([buttonComp, imgComp, this]() { imgComp->_filter = true;});
-    buttonComp->connectExit([buttonComp, imgComp, this]() { imgComp->_filter = false;});
+    buttonComp->connectClick([buttonComp, mngr, imgComp, this]() { if (_selected) {
+        _lr->swap_textures();
+        
+        if (!Game::Instance()->is_network_none()) {
+            network_context& network = Game::Instance()->get_network();
+            Game::network_users_state& state = Game::Instance()->get_network_state();
+            uint32_t id = state.connections.local_user_index;
+            if (Game::Instance()->is_host()) {
+                state.game_state.ready_users.set(0, true);
+                state.game_state.ready_user_count++;
+                if (checkAllPlayersReady()) {
+                    if (_mythic) Game::Instance()->queue_scene(Game::MYTHICSCENE);
+                    else Game::Instance()->queue_scene(Game::GAMESCENE);
+                }
+            }
+            else if (!state.game_state.ready_users.test(id)) {
+                std::cout << "Player id ready: " << std::to_string(id) << std::endl;
+                state.game_state.ready_users.set(id, true);
+                network_message_pack_send(
+                    network.profile.client.socket_to_host,
+                    network_message_pack_create(network_message_type_player_ready,
+                        create_player_id_message(id))
+                );
+            }
+            show_message("Esperando a los otros michis...", 5 * 1000);
+        }
+        else {
+            if (_mythic) Game::Instance()->queue_scene(Game::MYTHICSCENE);
+            else Game::Instance()->queue_scene(Game::GAMESCENE);
+        }
+        imgComp->destination_rect.position.x = 10.0f;
+        imgComp->swap_textures();
+        imgComp->_filter = false;
+    }});
+    buttonComp->connectHover([buttonComp, imgComp, this]() { 
+        imgComp->swap_textures();
+        sdlutils().soundEffects().at("button_hover").play();
+        imgComp->_filter = true;
+        });
+    buttonComp->connectExit([buttonComp, imgComp, this]() { 
+        imgComp->_filter = false; 
+        imgComp->swap_textures();});
+}
+
+void RewardScene::create_reward_info() {
+    auto e = create_entity(ecs::grp::UI,
+        _scene_ID,
+        new transformless_dyn_image({ { 0.315f,0.375f }, {0.4f,0.2f} },
+            0,
+            Game::Instance()->get_mngr()->getComponent<camera_component>(Game::Instance()->get_mngr()->getHandler(ecs::hdlr::CAMERA))->cam,
+            &sdlutils().images().at("initial_info")));
+    Game::Instance()->get_mngr()->setHandler(ecs::hdlr::REWARDINFO, e);
 }

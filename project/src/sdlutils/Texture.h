@@ -2,11 +2,13 @@
 
 #pragma once
 
+
 #include <SDL.h>
 #include <SDL_image.h>
 #include <string>
 #include <cassert>
 #include <iostream>
+#include <cstdint>
 
 #include "Font.h"
 
@@ -87,15 +89,16 @@ public:
 	// with rotation
 	inline void render(const SDL_Rect &dest, float rotation) {
 		SDL_Rect src = { 0, 0, _width, _height };
-		render(src, dest, rotation);
+		render(src, dest, double(rotation));
 	}
 
 	inline auto &&get_texture() {
 		return *_texture;
 	}
 
-	inline void apply_filter(int r, int g, int b) {
+	inline void apply_filter(int r, int g, int b, int a = 255) {
 		SDL_SetTextureColorMod(_texture, r, g, b);
+		SDL_SetTextureAlphaMod(_texture, a);
 	}
 
 private:

@@ -1,5 +1,6 @@
 // This file is part of the course TPV2@UCM - Samir Genaim
 
+
 #include "Texture.h"
 
 Texture& Texture::operator=(Texture &&other) noexcept {
@@ -40,6 +41,7 @@ Texture::Texture(SDL_Renderer *renderer, const std::string &fileName) {
 	_texture = SDL_CreateTextureFromSurface(renderer, surface);
 	SDL_FreeSurface(surface);
 	assert(_texture != nullptr);
+	SDL_SetTextureBlendMode(_texture, SDL_BLENDMODE_BLEND);
 }
 
 Texture::Texture(SDL_Renderer *renderer, const std::string &text,

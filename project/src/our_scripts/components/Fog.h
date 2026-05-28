@@ -1,4 +1,5 @@
 #pragma once
+
 #include "../../ecs/Component.h"
 #include "../../sdlutils/SDLUtils.h"
 #include <SDL.h> // Add this include to resolve the incomplete type error
@@ -31,4 +32,5 @@ private:
 	float orSize;
 	int orW;
 	int orH;
+	float orY;
 };

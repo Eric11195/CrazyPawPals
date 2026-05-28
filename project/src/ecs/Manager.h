@@ -1,6 +1,7 @@
 // This file is part of the course TPV2@UCM - Samir Genaim
 
 #pragma once
+
 #include <iostream>
 #include <vector>
 #include <array>
@@ -10,6 +11,8 @@
 #include "ecs.h"
 #include "Entity.h"
 #include "sdlutils/SDLUtils.h"
+
+
 
 
 namespace ecs {
@@ -209,6 +212,9 @@ public:
 	//
 	inline entity_t getHandler(hdlrId_t hId) {
 		assert(hId < ecs::maxHandlerId);
+		if (_hdlrs[hId] == nullptr) {
+			return nullptr;
+		}
 		return _hdlrs[hId];
 	}
 
@@ -260,7 +266,7 @@ public:
 	inline void change_ent_scene(entity_t e, ecs::sceneId_t new_scene_id) {
 		//Quitar de escena actual
 		
-		//añadir a la cola de otra escena
+		//anyadir a la cola de otra escena
 		e->_sId = new_scene_id;
 		_pendingEntities.push_back(e);
 	}

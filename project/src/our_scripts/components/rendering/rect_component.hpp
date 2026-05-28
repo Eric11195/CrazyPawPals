@@ -1,12 +1,13 @@
 #ifndef RECT_COMPONENT_HPP
 #define RECT_COMPONENT_HPP
 
+
 #include "../../../ecs/Component.h"
 #include "../../../rendering/rect.hpp"
 
 
 struct rect_component : public ecs::Component {
-    __CMPID_DECL__(ecs::cmp::RECT);
+    __CMPID_DECL__(ecs::cmp::RECT)
     rect_f32 rect;
 
     inline rect_component(const rect_f32 rect) : rect(rect) {}

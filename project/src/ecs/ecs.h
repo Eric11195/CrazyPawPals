@@ -2,6 +2,7 @@
 
 #pragma once
 
+
 #include <cstdint>
 
 // You should define a file ../game/ecs_defs.h with the list of your

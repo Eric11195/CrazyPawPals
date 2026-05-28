@@ -1,3 +1,4 @@
+
 #include "PlayableCards.hpp"
 #include "CardUpgrade.hpp"
 #include "../components/movement/MovementController.h"
@@ -8,7 +9,7 @@
 #define PI 3.14159265358979323846
 
 #pragma region fireball
-Fireball::Fireball() :Card("card_fireball", Resources(1))
+Fireball::Fireball() :Card("card_fireball", Resources(2))
 {
 	//Game::Instance()->get_event_mngr()->suscribe_to_event(event_system::mill,this, &event_system::event_receiver::event_callback0);
 }
@@ -17,15 +18,16 @@ void Fireball::on_play(Deck& d, const Vector2D* player_position, const Vector2D*
 	GameStructs::BulletProperties bp = GameStructs::BulletProperties();
 	bp.dir = ((*target_position) - (*player_position)).normalize();
 	bp.init_pos = *player_position;
-	bp.speed = 0.1f;
-	bp.height = 2.3;
+	bp.speed = 0.08f;
+	bp.height = 3;
 	bp.width = 2.3;
 	bp.life_time = 2;
 	bp.sprite_key = "p_fireball";
-	bp.damage = 5;
+	bp.damage = 8;
 	bp.collision_filter = GameStructs::collide_with::enemy;
+	bp.weapon_type = GameStructs::WeaponType::FIREBALL_EFFECT;
 	
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 }
 /*
 void Fireball::event_callback0(const Msg& m)
@@ -45,7 +47,7 @@ Minigun::Minigun()
 	_bullets_properties.height = 0.5;
 	_bullets_properties.width = 0.5;
 	_bullets_properties.life_time = 0.5f;
-	_bullets_properties.sprite_key = "card_minigun";
+	_bullets_properties.sprite_key = "p_minigun";
 	_bullets_properties.collision_filter = GameStructs::collide_with::enemy;
 	_bullets_properties.damage = 1;
 }
@@ -57,6 +59,18 @@ void Minigun::on_play(Deck& d, const Vector2D* player_position, const Vector2D* 
 	_aim_vec = target_position;
 	_pl_vec = player_position;
 	_number_of_bullets_shot = 0;
+	if (d.get_primed()) {
+		d.set_primed(false);
+		_im_primed = true;
+		_number_of_shots = 30;
+		_shooting_duration = 1000;
+	}
+	else {
+		d.set_primed(true);
+		_im_primed = false;
+		_shooting_duration = 1500;
+		_number_of_shots = 10;
+	}
 }
 
 void Minigun::update(uint32_t dt)
@@ -66,8 +80,12 @@ void Minigun::update(uint32_t dt)
 		if (_time_since_played >= _number_of_bullets_shot * (_shooting_duration / (_number_of_shots - 1))) {
 			_bullets_properties.dir = ((*_aim_vec) - (*_pl_vec)).normalize();
 			_bullets_properties.init_pos = *_pl_vec;
-			
-			static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(_bullets_properties, ecs::grp::BULLET);
+			if (!_im_primed) {
+				Game::Instance()->get_currentScene()->create_proyectile(_bullets_properties, ecs::grp::BULLET);
+			}
+			else {
+				patrons::ShotgunPatron(_bullets_properties, ecs::grp::BULLET, 324, 5);
+			}
 			++_number_of_bullets_shot;
 			if (_number_of_bullets_shot == _number_of_shots)
 				_playing = false;
@@ -95,8 +113,8 @@ void Lighting::on_play(Deck& d, const Vector2D* player_position, const Vector2D*
 	bp.life_time = 0.1;
 	bp.sprite_key = "p_lighting";
 	bp.collision_filter = GameStructs::collide_with::enemy;
-	bp.damage = 8;
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	bp.damage = 12;
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 }
 #pragma endregion
 
@@ -114,15 +132,16 @@ void Kunai::on_play(Deck& d, const Vector2D* player_position, const Vector2D* ta
 	GameStructs::BulletProperties bp = GameStructs::BulletProperties();
 	bp.dir = ((*target_position) - (*player_position)).normalize();
 	bp.init_pos = *player_position;
-	bp.speed = 0.5f;
+	bp.speed = 0.6f;
 	bp.height = 2.3;
 	bp.width = 2.3;
 	bp.life_time = 2;
 	bp.sprite_key = "p_kunai";
-	bp.damage = 3;
+	bp.damage = 5;
+	bp.pierce_number = INT_MAX;
 	bp.collision_filter = GameStructs::collide_with::enemy;
 	
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 }
 #pragma endregion
 
@@ -151,7 +170,8 @@ void CardSpray::on_play(Deck& d, const Vector2D* player_position, const Vector2D
 	bp.height = 0.7;
 	bp.width = 0.7;
 	bp.life_time = 3;
-	bp.damage = 2;
+	bp.damage = 4;
+	bp.pierce_number = INT_MAX;
 	bp.sprite_key = "p_card_spray";
 	bp.collision_filter = GameStructs::collide_with::enemy;
 
@@ -176,7 +196,7 @@ void EldritchBlast::on_play(Deck& d, const Vector2D* player_position, const Vect
 	bp.width = 2.3;
 	bp.life_time = 0.13;
 	bp.sprite_key = "p_eldritch_blast";
-	bp.damage = 3;
+	bp.damage = 4;
 	bp.collision_filter = GameStructs::collide_with::enemy;
 
 	patrons::ShotgunPatron(bp, ecs::grp::BULLET, _amplitude * (_shot_count - 1), _shot_count);
@@ -184,7 +204,7 @@ void EldritchBlast::on_play(Deck& d, const Vector2D* player_position, const Vect
 
 Card* EldritchBlast::on_mill(Deck& d, const Vector2D* player_position)
 {
-	_shot_count++;
+	_shot_count += 2;
 	return Card::on_mill(d, player_position);
 }
 #pragma endregion
@@ -217,7 +237,7 @@ void Primordia::on_play(Deck& d, const Vector2D* player_position, const Vector2D
 	else {
 		bp.sprite_key = "p_fireball";
 	}
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 }
 
 Card* Primordia::on_mill(Deck& d, const Vector2D* player_position)
@@ -268,10 +288,10 @@ void Commune::on_play(Deck& d, const Vector2D* player_position, const Vector2D* 
 	bp.height = 1.0 + (amp * 1.5);
 	bp.width = 1.0 + (amp * 1.5);
 	bp.life_time = 0.2;
-	bp.sprite_key = "card_commune";
+	bp.sprite_key = "p_commune";
 	bp.collision_filter = GameStructs::collide_with::enemy;
-	bp.damage = amp * 3;
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	bp.damage = amp * 6+6;
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 }
 #pragma endregion
 
@@ -296,7 +316,7 @@ Fulgur::Fulgur() : Card("card_fulgur", Resources(3)), _playing(false),_time_sinc
 	_bullets_properties.width = 2;
 	_bullets_properties.life_time = 0.1f;
 	_bullets_properties.dir = (Vector2D(0, 1));
-	_bullets_properties.sprite_key = "p_lighting";
+	_bullets_properties.sprite_key = "p_fulgur";
 	_bullets_properties.collision_filter = GameStructs::collide_with::enemy;
 }
 void Fulgur::on_play(Deck& d, const Vector2D* player_position, const Vector2D* target_position)
@@ -311,9 +331,9 @@ void Fulgur::on_play(Deck& d, const Vector2D* player_position, const Vector2D* t
 	bp.width = 3.8;
 	bp.life_time = 0.5;
 	bp.collision_filter = GameStructs::collide_with::enemy;
-	bp.sprite_key = "p_lighting";
+	bp.sprite_key = "p_fulgur";
 	bp.damage = 5;
-	static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(bp, ecs::grp::BULLET);
+	Game::Instance()->get_currentScene()->create_proyectile(bp, ecs::grp::BULLET);
 
 	// If Primed
 	if (d.get_primed()) {
@@ -324,6 +344,8 @@ void Fulgur::on_play(Deck& d, const Vector2D* player_position, const Vector2D* t
 		_aim_vec = Vector2D(target_position->getX(), target_position->getY()),
 			_number_of_bullets_shot = 0;
 	}
+	else
+		d.set_primed(true);
 }
 void Fulgur::update(uint32_t dt)
 {
@@ -333,7 +355,7 @@ void Fulgur::update(uint32_t dt)
 
 			_bullets_properties.init_pos = _aim_vec+(Vector2D(sin(_number_of_bullets_shot*2*PI/_number_of_shots),cos(_number_of_bullets_shot * 2 * PI / _number_of_shots))*2);
 			
-			static_cast<GameScene*>(Game::Instance()->get_currentScene())->generate_proyectile(_bullets_properties, ecs::grp::BULLET);
+			Game::Instance()->get_currentScene()->create_proyectile(_bullets_properties, ecs::grp::BULLET);
 			++_number_of_bullets_shot;
 			if (_number_of_bullets_shot == _number_of_shots)
 				_playing = false;
@@ -347,6 +369,9 @@ QuickFeet::QuickFeet(): Card("card_quickFeet", Resources(2)), _playing(false), _
 }
 void QuickFeet::on_play(Deck& d, const Vector2D* player_position, const Vector2D* target_position)
 {
+	(void)player_position;
+	(void)target_position;
+	
 	_playing = true;
 	_time_since_played = 0;
 
@@ -366,6 +391,46 @@ void QuickFeet::update(uint32_t dt)
 			_ctrl->get_max_speed() -= 0.05f;
 			_playing = false;
 		}
+	}
+}
+#pragma endregion
+#pragma region CatKuzaCard
+CatKuzaCard::CatKuzaCard() : Card("card_catkuza", Resources(2)), _times_since_played(0)
+{
+	_can_be_replaced = false;
+}
+
+void 
+CatKuzaCard::on_play(Deck& d, const Vector2D* player_position, const Vector2D* target_position)
+{
+	(void)d;
+	(void)player_position;
+	(void)target_position;
+	_times_since_played++;
+	std::cout << "CatKuzaCard played " << _times_since_played << " times" << std::endl;
+	if(_times_since_played >= 2){
+		std::cout << "Eliminarse" << std::endl;
+
+		_play_destination = DESTROY;
+
+	} 
+}
+#pragma endregion
+
+#pragma region SuperMichiCard
+SuperMichiCard::SuperMichiCard() : Card("card_super_michi", Resources(1)),_times_since_played(0){
+	_can_be_replaced = false;
+}
+
+void
+SuperMichiCard::on_play(Deck& d, const Vector2D* player_position, const Vector2D* target_position)
+{
+	(void)d;
+	(void)player_position;
+	(void)target_position;
+	_times_since_played++;
+	if (_times_since_played >= 10) {
+		_play_destination = DESTROY;
 	}
 }
 #pragma endregion

@@ -1,4 +1,5 @@
 #pragma once
+
 #include "Scene.h"
 #include <vector>
 #include <string>
@@ -16,4 +17,5 @@ public:
 
 private:
 	void create_enter_button();
+	void create_exit_button();
 };

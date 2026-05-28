@@ -1,4 +1,5 @@
 #pragma once
+
 #include "../../card_system/CardList.h"
 #include "../../card_system/Card.hpp"
 #include "Mana.h"
@@ -20,6 +21,8 @@ struct AnimationVars {
 	Uint32 _mill_card_anim_duration = 700;
 };
 class Deck : public ecs::Component {
+private:
+	std::vector<Card*> _milled_card_to_erase;
 protected:
 	int _reload_time = 1000;
 #pragma region animation_vars
@@ -95,4 +98,9 @@ public:
 	inline std::list<Card*>& get_draw_pile() { return _draw_pile.card_list(); }
 	inline Card* last_milled_card() { return _last_milled_card; }
 	inline AnimationVars animation_vars() { return _av; } 
+	int get_total_cards_num();
+
+#ifdef GENERATE_LOG
+	uint8_t times_reloaded = 0;
+#endif // 
 };

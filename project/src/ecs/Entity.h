@@ -1,6 +1,7 @@
 // This file is part of the course TPV2@UCM - Samir Genaim
 
 #pragma once
+
 #include <array>
 #include <bitset>
 #include <cassert>
@@ -55,7 +56,8 @@ public:
 		return _mngr;
 	}
 	*/
-	inline int get_currCmps_size() { return _currCmps.size(); }
+	inline int get_currCmps_size() { return int(_currCmps.size()); }
+	inline int get_scene() { return _sId; }
 
 private:
 

@@ -50,7 +50,7 @@ Manager::~Manager() {
 	//
 	for (auto &ents : _entsByGroup) {
 		for (auto e : ents)
-			delete e;
+			if (e != nullptr && e->get_currCmps_size()) delete e;
 	}
 }
 
@@ -427,7 +427,7 @@ static void manager_update_collisions(Manager &manager, const std::vector<ecs::e
 	case 1:
 		break;
 	default: {
-		const float delta_time_seconds = delta_time_milliseconds / 1000.0f;
+		const float delta_time_seconds = float(delta_time_milliseconds) / 1000.0f;
 
 		
 		struct collision_check {
@@ -663,6 +663,7 @@ void Manager::refresh()
 	// std::cout << "removed " << to_remove.size() << " entities" << std::endl;
 	for (auto e : to_remove) {
 		delete e;
+		e = nullptr;
 	}
 
 	for (auto e : _pendingEntities) {

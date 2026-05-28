@@ -1,4 +1,5 @@
 #pragma once
+
 //this is the abstract class of player's weapons
 #include "../../../ecs/Component.h"
 #include <vector>
@@ -15,8 +16,8 @@ protected:
 	float _distance; //the distance to reach
 	float _speed; //attack speed
 	std::string _tex; //sprite
-	int _attack_width; //sizes
-	int _attack_height;
+	float _attack_width; //sizes
+	float _attack_height;
 	float _lastShoot;
 	Transform* _tr; //transform component
 
@@ -31,8 +32,10 @@ public:
 	//not neccesary (50x50 as default value)
 	void set_attack_size(float w, float h);
 	bool shoot(const Vector2D& target);
+	bool shoot(float shootDirectionX, float shootDirectionY);
 	inline int damage() { return _damage; };
 	inline void set_damage(int damage) { _damage = damage; };
 	inline float cooldown() { return _cooldown; };
+	inline void set_cooldown(float cooldown) { _cooldown = cooldown; };
 	inline float distance() { return _distance; };
 };
